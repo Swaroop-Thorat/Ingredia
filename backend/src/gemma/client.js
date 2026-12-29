@@ -38,7 +38,7 @@ export function createGemmaClient(env, send = fetch, nativeJson = env.GEMMA_MODE
   const { GEMMA_MODEL: model, GEMMA_API_KEY: key } = env
   const ai = key && send === fetch ? new GoogleGenAI({ apiKey: key }) : null
   return async function generate({ prompt, images = [], schema, validate = () => true,
-    maxOutputTokens = 4096, signal, timeoutMs = 30000 }) {
+    maxOutputTokens = 4096, signal, timeoutMs = 75000 }) {
     if (!key) throw new GemmaError('authentication')
     if (!model || typeof model !== 'string') throw new GemmaError('model_unavailable')
     if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 32768
@@ -103,20 +103,63 @@ export function createGemmaClient(env, send = fetch, nativeJson = env.GEMMA_MODE
         }
         if (candidate?.finishReason === 'MAX_TOKENS') throw new GemmaError('output_limit')
         const content = candidate?.content?.parts
-        if (candidate?.finishReason !== 'STOP' || !Array.isArray(content)) throw new GemmaError('malformed_response')
+        if (candidate?.finishReason !== 'STOP' || !Array.isArray(content)) {
+          console.warn('[ai:finish]', JSON.stringify({ model, finishReason: candidate?.finishReason ?? null }))
+          throw new GemmaError('malformed_response')
+        }
         const raw = content.filter(p => !p?.thought && typeof p?.text === 'string').map(p => p.text).join('').trim()
-        if (!raw) throw new GemmaError('malformed_response')
+        if (!raw) {
+          console.warn('[ai:empty]', JSON.stringify({ model, finishReason: candidate?.finishReason ?? null }))
+          throw new GemmaError('malformed_response')
+        }
         let data = raw
         if (schema) {
           let parsed
-          try { parsed = schema.safeParse(JSON.parse(raw)) } catch { continue }
-          if (!parsed.success || !validate(parsed.data)) continue
+          try {
+            parsed = schema.safeParse(JSON.parse(raw))
+          } catch {
+            console.warn('[ai:json_parse_err]', JSON.stringify({ model, attempt: i + 1, rawLength: raw.length }))
+            continue
+          }
+          if (!parsed.success) {
+            console.warn('[ai:schema_err]', JSON.stringify({
+              model,
+              attempt: i + 1,
+              rawLength: raw.length,
+              paths: parsed.error.issues.slice(0, 5).map(iss => iss.path.join('.')),
+            }))
+            continue
+          }
+          if (!validate(parsed.data)) {
+            console.warn('[ai:validate_err]', JSON.stringify({ model, attempt: i + 1, rawLength: raw.length }))
+            continue
+          }
           data = parsed.data
         }
-        return { data, attempts, latencyMs: Math.round(performance.now() - start) }
+        const latencyMs = Math.round(performance.now() - start)
+        console.info('[ai:ok]', JSON.stringify({
+          model,
+          imageCount: images.length,
+          imageChars: images.reduce((n, img) => n + (img.data?.length || 0), 0),
+          latencyMs,
+          attempts,
+        }))
+        return { data, attempts, latencyMs }
       }
       throw new GemmaError('malformed_response')
     } catch (error) {
+      const latencyMs = Math.round(performance.now() - start)
+      const code = signal?.aborted ? 'cancelled'
+        : controller.signal.aborted ? 'timeout'
+        : error instanceof GemmaError ? error.code : 'unavailable'
+      console.warn('[ai:err]', JSON.stringify({
+        model,
+        imageCount: images.length,
+        imageChars: images.reduce((n, img) => n + (img.data?.length || 0), 0),
+        latencyMs,
+        code,
+        status: error?.status ?? null,
+      }))
       if (signal?.aborted) throw new GemmaError('cancelled')
       if (controller.signal.aborted) throw new GemmaError('timeout')
       if (error instanceof GemmaError) throw error

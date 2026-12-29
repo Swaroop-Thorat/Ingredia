@@ -15,6 +15,12 @@ async function checkHealth(base) {
 
   const other = await fetch(url, { headers: { Origin: 'https://other.invalid' } })
   assert.equal(other.headers.get('access-control-allow-origin'), null)
+
+  const insights = await fetch(new URL('/api/insights', base), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"ingredients":[]}',
+  })
+  assert.equal(insights.status, 200)
+  assert.equal((await insights.json()).insights.ingredientNews.status, 'not_applicable')
 }
 
 test('Express health and restricted CORS', async t => {

@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Family profiles table for Ingredia (user-owned, RLS-enforced)
 CREATE TABLE IF NOT EXISTS public.family_members (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -17,12 +19,16 @@ CREATE INDEX IF NOT EXISTS idx_family_members_user_id ON public.family_members(u
 CREATE OR REPLACE FUNCTION public.set_family_members_updated_at()
 RETURNS TRIGGER
 LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog
 AS $$
 BEGIN
   NEW.updated_at = now();
   RETURN NEW;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.set_family_members_updated_at() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS trg_family_members_updated_at ON public.family_members;
 CREATE TRIGGER trg_family_members_updated_at
@@ -32,30 +38,32 @@ CREATE TRIGGER trg_family_members_updated_at
 
 ALTER TABLE public.family_members ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON TABLE public.family_members FROM anon, authenticated;
+REVOKE ALL ON TABLE public.family_members FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.family_members TO authenticated;
 
 DROP POLICY IF EXISTS "Users can view own family members" ON public.family_members;
 CREATE POLICY "Users can view own family members"
   ON public.family_members FOR SELECT
   TO authenticated
-  USING (auth.uid() = user_id);
+  USING ((select auth.uid()) = user_id);
 
 DROP POLICY IF EXISTS "Users can insert own family members" ON public.family_members;
 CREATE POLICY "Users can insert own family members"
   ON public.family_members FOR INSERT
   TO authenticated
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK ((select auth.uid()) = user_id);
 
 DROP POLICY IF EXISTS "Users can update own family members" ON public.family_members;
 CREATE POLICY "Users can update own family members"
   ON public.family_members FOR UPDATE
   TO authenticated
-  USING (auth.uid() = user_id)
-  WITH CHECK (auth.uid() = user_id);
+  USING ((select auth.uid()) = user_id)
+  WITH CHECK ((select auth.uid()) = user_id);
 
 DROP POLICY IF EXISTS "Users can delete own family members" ON public.family_members;
 CREATE POLICY "Users can delete own family members"
   ON public.family_members FOR DELETE
   TO authenticated
-  USING (auth.uid() = user_id);
+  USING ((select auth.uid()) = user_id);
+
+COMMIT;

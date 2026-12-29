@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp, Package, ScanLine } from 'lucide-react'
 import { PersonalizationTab } from './PersonalizationTab.jsx'
+import { InsightsTab } from './InsightsTab.jsx'
 
 const INDICATOR_ORDER = ['Red', 'Orange', 'Green', 'Insufficient information']
 
@@ -12,6 +13,7 @@ const INDICATOR_META = {
 }
 
 export function ResultsView({
+  insights,
   photos,
   confirmedLabel,
   analysis,
@@ -93,8 +95,11 @@ export function ResultsView({
               role="tab"
               aria-selected={active}
               type="button"
-              onClick={() => setActiveTab(id)}
-              className={`min-h-11 flex-1 cursor-pointer border-b-2 px-3 py-2 text-sm font-medium transition-colors sm:flex-none sm:px-6 ${
+              onClick={() => {
+                setActiveTab(id)
+                if (id === 'insights') insights.load()
+              }}
+              className={`min-h-11 flex-auto cursor-pointer border-b-2 px-1 py-2 text-sm font-medium transition-colors sm:flex-none sm:px-6 ${
                 active
                   ? 'border-primary text-primary'
                   : 'border-transparent text-muted hover:text-ink'
@@ -209,12 +214,7 @@ export function ResultsView({
           onManageFamily={onManageFamily}
         />
       ) : (
-        <div className="rounded-card border border-border bg-surface p-6 text-center">
-          <p className="text-base font-semibold text-ink">Insights pending</p>
-          <p className="mt-1 text-sm text-muted">
-            Product, company, and news insights will be enabled in an upcoming batch.
-          </p>
-        </div>
+        <InsightsTab label={confirmedLabel} state={insights} />
       )}
     </section>
   )

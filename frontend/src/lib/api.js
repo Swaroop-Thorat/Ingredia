@@ -11,6 +11,16 @@ export class ApiError extends Error {
   }
 }
 
+export async function fetchInsights(payload, signal) {
+  if (!API_BASE) throw new ApiError('API base URL is not configured.')
+  const response = await fetch(new URL('/api/insights', API_BASE), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload), signal,
+  })
+  if (!response.ok) throw new ApiError('Insights unavailable.', { status: response.status })
+  return (await response.json()).insights
+}
+
 export async function extractLabel({ front, back, side }, signal) {
   if (!API_BASE) {
     throw new ApiError('API base URL is not configured.', { status: 500, code: 'config_error' })

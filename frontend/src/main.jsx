@@ -7,6 +7,7 @@ import { CaptureView } from './components/CaptureView.jsx'
 import { LoadingView } from './components/LoadingView.jsx'
 import { VerifyView } from './components/VerifyView.jsx'
 import { ResultsView } from './components/ResultsView.jsx'
+import { useInsights } from './lib/useInsights.js'
 import { AuthView } from './components/AuthView.jsx'
 import { FamilyView } from './components/FamilyView.jsx'
 import { analyzeLabel, extractLabel, personalizeLabel } from './lib/api.js'
@@ -20,6 +21,7 @@ function App() {
   const [originalExtraction, setOriginalExtraction] = useState(null)
   const [confirmedLabel, setConfirmedLabel] = useState(null)
   const [analysisResult, setAnalysisResult] = useState(null)
+  const insights = useInsights(confirmedLabel, analysisResult)
   const [requestError, setRequestError] = useState(null)
 
   const [user, setUser] = useState(null)
@@ -309,6 +311,7 @@ function App() {
 
         {view === 'results' && analysisResult ? (
           <ResultsView
+            insights={insights}
             photos={photos}
             confirmedLabel={confirmedLabel}
             analysis={analysisResult}

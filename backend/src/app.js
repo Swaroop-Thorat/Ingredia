@@ -5,6 +5,7 @@ import { createStages } from './gemma/stages.js'
 import { createExtractRouter } from './extract.js'
 import { createAnalyzeRouter } from './analyze.js'
 import { createPersonalizeRouter } from './personalize.js'
+import { createInsightsRouter } from './insights/router.js'
 
 export function createApp(origins = '', env = {}) {
   const app = express()
@@ -17,6 +18,7 @@ export function createApp(origins = '', env = {}) {
   app.get('/api/health', (_req, res) => {
     res.set('Cache-Control', 'no-store').json({ status: 'ok' })
   })
+  app.use(createInsightsRouter(env))
   app.use(createExtractRouter())
   app.use(createAnalyzeRouter())
   app.use(createPersonalizeRouter())

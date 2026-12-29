@@ -46,7 +46,9 @@ export function createAnalyzeRouter() {
       const confirmed = parsed.data
       let retrieval
       try {
-        retrieval = await req.app.locals.retrieveKnowledge(confirmed.ingredients.map(i => i.text))
+        retrieval = await req.app.locals.retrieveKnowledge(
+          confirmed.ingredients.map(i => ({ id: i.id, name: i.text })),
+        )
       } catch {
         retrieval = { status: 'unavailable', matches: [], ingredients: {} }
       }
