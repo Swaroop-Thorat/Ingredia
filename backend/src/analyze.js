@@ -57,14 +57,29 @@ export function createAnalyzeRouter() {
         signal: controller.signal,
       })
 
+      // The model may describe a quantity gap without mentioning the lookup gap.
+      // Preserve its validated uncertainty and disclose the actual retrieval outcome.
+      const ingredients = result.data.ingredients.map((row, index) => {
+        const note = retrieval.status !== 'available'
+          ? 'Knowledge retrieval was unavailable.'
+          : retrieval.results[index].status === 'unmatched'
+            ? 'No matching knowledge record was found.'
+            : null
+        return note ? { ...row, uncertainty: [note, ...row.uncertainty] } : row
+      })
       return res.set('Cache-Control', 'no-store').json({
-        analysis: result.data,
+        analysis: { ...result.data, ingredients },
         meta: {
           latencyMs: result.latencyMs,
           retrievalStatus: retrieval?.status || 'unavailable',
         },
       })
     } catch (error) {
+      if (error instanceof TypeError && error.message === 'Remove contact information') {
+        return res.status(400).json({
+          error: { code: 'contact_information', message: 'Remove contact information from the label and retry.' },
+        })
+      }
       const mapped = mapGemmaError(error, 'analysis')
       if (mapped.retryAfterMs) {
         res.set('Retry-After', String(Math.ceil(mapped.retryAfterMs / 1000)))

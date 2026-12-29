@@ -19,6 +19,9 @@ nonempty explanation of the retrieval gap. Never use an empty uncertainty array 
 Only use record IDs from that row's allowedReferences. If none apply, use [].
 The only indicator values are Red, Orange, Green and Insufficient information.
 Include plain-language explanation of what it is AND its general health context, purpose, nature, sources, dietary classification and uncertainty. Unknown is allowed.
+In context, explain why the indicator applies in everyday health terms. For Orange explain how amount or frequency matters.
+Do not repeat the product name as context. If the identity itself is unknown, use Insufficient information.
+For unmatched rows explicitly state that no knowledge record matched in uncertainty.
 Red requires significant established concern in applicable context. Orange is conditional on amount, frequency,
 exposure or circumstances (including quantity-dependent concerns such as added sugars, sodium/salt, or saturated fats).
 Green means no established general concern under typical permitted use in context.

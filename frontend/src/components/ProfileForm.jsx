@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 
 const DIETARY_OPTIONS = ['No preference', 'Vegetarian', 'Non-vegetarian', 'Vegan']
@@ -7,6 +7,7 @@ const SUGGESTED_ALLERGIES = ['Peanuts', 'Tree nuts', 'Milk', 'Eggs', 'Wheat', 'S
 const SUGGESTED_INTOLERANCES = ['Lactose', 'Gluten', 'Fructose', 'Caffeine', 'Sulfites']
 
 function TagSelector({ label, value, suggestions, onChange }) {
+  const inputId = useId()
   const [query, setQuery] = useState('')
   const filtered = suggestions.filter(
     s => s.toLowerCase().includes(query.trim().toLowerCase()) && !value.includes(s),
@@ -21,9 +22,10 @@ function TagSelector({ label, value, suggestions, onChange }) {
 
   return (
     <div>
-      <label className="block text-xs font-medium text-muted">{label}</label>
+      <label htmlFor={inputId} className="block text-xs font-medium text-muted">{label}</label>
       <div className="mt-1 flex gap-2">
         <input
+          id={inputId}
           type="text"
           value={query}
           onChange={e => setQuery(e.target.value)}
@@ -138,8 +140,9 @@ export function ProfileForm({
 
       {requireName ? (
         <div>
-          <label className="block text-xs font-medium text-muted">Profile name</label>
+          <label htmlFor="profile-name" className="block text-xs font-medium text-muted">Profile name</label>
           <input
+            id="profile-name"
             type="text"
             required
             value={name}
@@ -152,8 +155,9 @@ export function ProfileForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="block text-xs font-medium text-muted">Age</label>
+          <label htmlFor="profile-age" className="block text-xs font-medium text-muted">Age</label>
           <input
+            id="profile-age"
             type="number"
             min={0}
             max={125}
@@ -164,8 +168,9 @@ export function ProfileForm({
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-muted">Dietary preference</label>
+          <label htmlFor="profile-diet" className="block text-xs font-medium text-muted">Dietary preference</label>
           <select
+            id="profile-diet"
             value={dietaryPreference}
             onChange={e => setDietaryPreference(e.target.value)}
             className="mt-1 w-full rounded-control border border-border bg-page px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"

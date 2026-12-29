@@ -69,11 +69,7 @@ export async function extractLabel({ front, back, side }, signal) {
   return body
 }
 
-export async function analyzeLabel(confirmed, signal) {
-  if (!API_BASE) {
-    throw new ApiError('API base URL is not configured.', { status: 500, code: 'config_error' })
-  }
-
+function confirmedPayload(confirmed) {
   const ingredients = (confirmed.ingredients || []).map((text, idx) => ({
     id: `ing-${idx + 1}`,
     text,
@@ -86,11 +82,19 @@ export async function analyzeLabel(confirmed, signal) {
   if (confirmed.crossContact?.raw) observations.push({ id: 'obs-cross', field: 'crossContact', text: confirmed.crossContact.raw })
   if (confirmed.dietarySymbols?.raw) observations.push({ id: 'obs-dietary', field: 'dietarySymbols', text: confirmed.dietarySymbols.raw })
   if (confirmed.warnings?.raw) observations.push({ id: 'obs-warnings', field: 'warnings', text: confirmed.warnings.raw })
+  if (confirmed.nutritionText?.raw) observations.push({ id: 'obs-nutrition', field: 'nutrition', text: confirmed.nutritionText.raw })
+  return { ingredients, observations }
+}
+
+export async function analyzeLabel(confirmed, signal) {
+  if (!API_BASE) {
+    throw new ApiError('API base URL is not configured.', { status: 500, code: 'config_error' })
+  }
 
   const response = await requestInference(new URL('/api/analyze', API_BASE), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ingredients, observations }),
+    body: JSON.stringify(confirmedPayload(confirmed)),
     signal,
   })
 
@@ -114,24 +118,11 @@ export async function personalizeLabel(confirmed, analysis, profiles, signal) {
     throw new ApiError('API base URL is not configured.', { status: 500, code: 'config_error' })
   }
 
-  const ingredients = (confirmed.ingredients || []).map((text, idx) => ({
-    id: `ing-${idx + 1}`,
-    text,
-  }))
-
-  const observations = []
-  if (confirmed.product?.raw) observations.push({ id: 'obs-product', field: 'product', text: confirmed.product.raw })
-  if (confirmed.brand?.raw) observations.push({ id: 'obs-brand', field: 'brand', text: confirmed.brand.raw })
-  if (confirmed.allergens?.raw) observations.push({ id: 'obs-allergens', field: 'allergens', text: confirmed.allergens.raw })
-  if (confirmed.crossContact?.raw) observations.push({ id: 'obs-cross', field: 'crossContact', text: confirmed.crossContact.raw })
-  if (confirmed.dietarySymbols?.raw) observations.push({ id: 'obs-dietary', field: 'dietarySymbols', text: confirmed.dietarySymbols.raw })
-  if (confirmed.warnings?.raw) observations.push({ id: 'obs-warnings', field: 'warnings', text: confirmed.warnings.raw })
-
   const response = await requestInference(new URL('/api/personalize', API_BASE), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      confirmed: { ingredients, observations },
+      confirmed: confirmedPayload(confirmed),
       analysis,
       profiles: profiles.map(p => ({
         fictional: true,

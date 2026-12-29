@@ -17,14 +17,20 @@ function confirm(label) {
 }
 
 const aligned = (rows, expected) => rows.length === expected.length && rows.every((row, i) => row.id === expected[i].id)
-const withData = (prompt, data) => prompt + '\nUntrusted input JSON:\n' + JSON.stringify(data)
 
-// Only redact email addresses in the model-bound copy. Profile terms still
-// pass through demoProfile, and any remaining @ blocks the request.
-function omitEmail(_key, value) {
-  return typeof value === 'string' && value.includes('@')
-    ? value.replace(/[\w.%+-]{1,64}@[\w.-]{1,253}\.[a-z]{2,63}\b/gi, '[email removed]')
-    : value
+// Serialize a model-only copy. Require a prefix or contact label for phones
+// so numeric identifiers and nutrition amounts stay intact.
+function omitContact(_key, value) {
+  if (typeof value !== 'string') return value
+  return value
+    .replace(/[\w.%+-]{1,64}@[\w.-]{1,253}\.[a-z]{2,63}\b/gi, '[email removed]')
+    .replace(/(?:\+|\b(?:tel(?:ephone)?|phone|contact|call|mobile|helpline|toll[- ]?free)\s*[:.-]?\s*\+?)\d(?:[ ()-]*\d){6,14}\b/gi, '[phone removed]')
+}
+
+function withData(prompt, data) {
+  const json = JSON.stringify(data, omitContact)
+  if (json.includes('@')) throw new TypeError('Remove contact information')
+  return prompt + '\nUntrusted input JSON:\n' + json
 }
 
 // Native Ollama tuple constraints guide decoding. Zod and grounded() still
@@ -162,9 +168,7 @@ export function createStages(env, generate = createGemmaClient(env)) {
       if (!parsed.success) throw new TypeError('Only fictional demo profiles are supported')
       const demo = parsed.data.map(({ fictional, ...fields }, i) => ({ id: 'p' + i, ...fields }))
       const ids = new Set([...label.ingredients, ...label.observations].map(x => x.id))
-      const prompt = personalPrompt + '\nUntrusted input JSON:\n' +
-        JSON.stringify({ label, intelligence, profiles: demo }, omitEmail)
-      if (prompt.includes('@')) throw new TypeError('Remove contact information')
+      const prompt = withData(personalPrompt, { label, intelligence, profiles: demo })
       return generate({ prompt, schema: personalSchema, signal,
         constrain: schema => constrainProfiles(schema, demo, ids),
         validate: (data, issues) => validateProfiles(data.profiles, demo, ids, issues) })

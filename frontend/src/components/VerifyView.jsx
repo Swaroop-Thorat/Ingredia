@@ -52,6 +52,7 @@ export function VerifyView({ photos, original, onReplacePhotos, onConfirm }) {
   function updateFieldRaw(key, value) {
     setDraft(prev => ({
       ...prev,
+      ...(key === 'nutritionText' ? { nutrition: [] } : {}),
       [key]: {
         ...prev[key],
         raw: value.trim() ? value : null,
@@ -239,6 +240,7 @@ export function VerifyView({ photos, original, onReplacePhotos, onConfirm }) {
                   <div key={idx} className="flex items-center gap-2">
                     <input
                       type="text"
+                      aria-label={`Ingredient ${idx + 1}`}
                       value={item}
                       onChange={e => updateIngredient(idx, e.target.value)}
                       className="w-full rounded-control border border-border px-3 py-1.5 text-sm text-ink focus:border-primary focus:outline-none"
@@ -257,6 +259,7 @@ export function VerifyView({ photos, original, onReplacePhotos, onConfirm }) {
                   <input
                     type="text"
                     placeholder="Add ingredient..."
+                    aria-label="New ingredient"
                     value={newIngredient}
                     onChange={e => setNewIngredient(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addIngredient())}
@@ -303,6 +306,7 @@ export function VerifyView({ photos, original, onReplacePhotos, onConfirm }) {
             {editing === 'nutrition' ? (
               <textarea
                 rows={4}
+                aria-label="Nutrition declaration"
                 value={draft.nutritionText?.raw || ''}
                 onChange={e => updateFieldRaw('nutritionText', e.target.value)}
                 placeholder="Nutrition text..."

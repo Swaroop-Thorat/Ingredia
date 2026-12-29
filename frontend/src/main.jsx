@@ -34,13 +34,17 @@ function App() {
 
   const abortRef = useRef(null)
   const personalAbortRef = useRef(null)
+  const accountId = useRef(null)
 
   useEffect(() => {
     if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null)
-    })
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextId = session?.user?.id ?? null
+      if (accountId.current !== nextId) {
+        accountId.current = nextId
+        setFamilyProfiles([])
+        clearPersonalization()
+      }
       setUser(session?.user ?? null)
     })
     return () => sub.subscription.unsubscribe()
@@ -85,9 +89,17 @@ function App() {
     })
   }
 
+  function clearPersonalization() {
+    personalAbortRef.current?.abort()
+    setPersonalLoading(false)
+    setGuestProfile(null)
+    setPersonalization(null)
+    setPersonalError(null)
+  }
+
   function resetScan() {
     abortRef.current?.abort()
-    personalAbortRef.current?.abort()
+    clearPersonalization()
     setPhotos(prev => {
       revokePhoto(prev.front)
       revokePhoto(prev.back)
@@ -97,9 +109,12 @@ function App() {
     setOriginalExtraction(null)
     setConfirmedLabel(null)
     setAnalysisResult(null)
-    setPersonalization(null)
-    setPersonalError(null)
     setRequestError(null)
+  }
+
+  function goHome() {
+    resetScan()
+    setView('home')
   }
 
   async function runPersonalization(confirmed, analysis, profiles) {
@@ -149,12 +164,11 @@ function App() {
 
   async function runAnalysis(confirmed) {
     abortRef.current?.abort()
+    clearPersonalization()
     const controller = new AbortController()
     abortRef.current = controller
     setConfirmedLabel(confirmed)
     setRequestError(null)
-    setPersonalization(null)
-    setPersonalError(null)
     setView('analyzing')
 
     try {
@@ -162,7 +176,7 @@ function App() {
       if (controller.signal.aborted) return
       setAnalysisResult(res.analysis)
       setView('results')
-      if (user && familyProfiles.length > 0) {
+      if (user && user.id === accountId.current && familyProfiles.length > 0) {
         runPersonalization(confirmed, res.analysis, familyProfiles)
       }
     } catch (err) {
@@ -179,11 +193,7 @@ function App() {
 
   async function handleSignOut() {
     if (supabase) await supabase.auth.signOut()
-    setUser(null)
-    setFamilyProfiles([])
-    setPersonalization(null)
-    setPersonalError(null)
-    if (view === 'family') setView('home')
+    if (view === 'family') goHome()
   }
 
   async function createFamilyProfile(data) {
@@ -201,7 +211,7 @@ function App() {
       })
       .select()
       .single()
-    if (!error && created) {
+    if (!error && created && accountId.current === user.id) {
       setFamilyProfiles(prev => [...prev, created])
     }
   }
@@ -221,7 +231,7 @@ function App() {
       .eq('id', id)
       .select()
       .single()
-    if (!error && updated) {
+    if (!error && updated && accountId.current === user.id) {
       setFamilyProfiles(prev => prev.map(p => (p.id === id ? updated : p)))
     }
   }
@@ -229,7 +239,7 @@ function App() {
   async function deleteFamilyProfile(id) {
     if (!supabase || !user) return
     const { error } = await supabase.from('family_members').delete().eq('id', id)
-    if (!error) {
+    if (!error && accountId.current === user.id) {
       setFamilyProfiles(prev => prev.filter(p => p.id !== id))
     }
   }
@@ -244,13 +254,19 @@ function App() {
     auth: 'Account',
   }
 
+  const canGoBack = !['home', 'loading', 'analyzing'].includes(view)
+  function handleBack() {
+    if (view === 'results') setView('verify')
+    else goHome()
+  }
+
   return (
     <div className="min-h-dvh bg-page text-ink">
       <Header
         title={titles[view]}
         user={user}
-        onBack={view !== 'home' && view !== 'loading' && view !== 'analyzing' ? () => setView(view === 'results' ? 'verify' : 'home') : null}
-        onHome={() => setView('home')}
+        onBack={canGoBack ? handleBack : null}
+        onHome={goHome}
         onAccount={() => {
           setReturnView(view)
           setView('auth')
@@ -260,6 +276,7 @@ function App() {
       <main>
         {view === 'home' ? (
           <HomeView
+            isGuest={!user}
             onScan={() => setView('capture')}
             onFamily={() => setView('family')}
           />
@@ -269,7 +286,7 @@ function App() {
           <CaptureView
             photos={photos}
             onSetPhoto={handleSetPhoto}
-            onBackHome={() => setView('home')}
+            onBackHome={goHome}
             onExtract={runExtraction}
           />
         ) : null}
@@ -304,7 +321,7 @@ function App() {
         {view === 'verify' && originalExtraction ? (
           <VerifyView
             photos={photos}
-            original={originalExtraction}
+            original={confirmedLabel ?? originalExtraction}
             onReplacePhotos={() => setView('capture')}
             onConfirm={runAnalysis}
           />
@@ -337,6 +354,7 @@ function App() {
 
         {view === 'family' ? (
           <FamilyView
+            key={user?.id}
             user={user}
             profiles={familyProfiles}
             loading={familyLoading}

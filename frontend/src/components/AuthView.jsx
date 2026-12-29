@@ -72,8 +72,9 @@ export function AuthView({ onSuccess, onGuest }) {
           ) : null}
 
           <div>
-            <label className="block text-xs font-medium text-muted">Email address</label>
+            <label htmlFor="auth-email" className="block text-xs font-medium text-muted">Email address</label>
             <input
+              id="auth-email"
               type="email"
               required
               autoComplete="email"
@@ -84,9 +85,10 @@ export function AuthView({ onSuccess, onGuest }) {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-muted">Password</label>
+            <label htmlFor="auth-password" className="block text-xs font-medium text-muted">Password</label>
             <div className="relative mt-1">
               <input
+                id="auth-password"
                 type={showPassword ? 'text' : 'password'}
                 required
                 minLength={6}
