@@ -1,0 +1,12 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ingredia-api",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "env": {
+    "local": {
+      "vars": { "ALLOWED_ORIGINS": "http://127.0.0.1:5173" }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@theme {
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --color-primary: #166534;
+  --color-primary-soft: #f0fdf4;
+  --color-page: #ffffff;
+  --color-surface: #f3f4f6;
+  --color-ink: #111827;
+  --color-muted: #6b7280;
+  --color-border: #e5e7eb;
+  --color-concern: #dc2626;
+  --color-conditional: #f59e0b;
+  --color-conditional-text: #92400e;
+  --color-no-concern: #16a34a;
+  --color-uncertainty: #6b7280;
+  --radius-card: 1rem;
+  --radius-control: 0.75rem;
+  --container-shell: 75rem;
+}

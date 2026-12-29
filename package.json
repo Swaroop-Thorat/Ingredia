@@ -1,0 +1,13 @@
+{
+  "name": "ingredia",
+  "private": true,
+  "workspaces": ["frontend", "backend"],
+  "scripts": {
+    "dev": "npm run dev -w frontend",
+    "dev:api": "npm run dev -w backend",
+    "dev:worker": "npm run worker -w backend",
+    "build": "npm run build -w frontend",
+    "verify": "npm run build && node --test backend/health.test.js backend/knowledge.test.js",
+    "verify:knowledge": "node --env-file=backend/.env --test backend/test/knowledge.live.js"
+  }
+}
