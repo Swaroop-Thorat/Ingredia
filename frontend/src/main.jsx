@@ -1,56 +1,359 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CircleCheck, CircleAlert, Leaf, LoaderCircle, RefreshCw } from 'lucide-react'
 import './styles.css'
-
-const base = import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? 'http://127.0.0.1:8787' : '')
+import { Header } from './components/Header.jsx'
+import { HomeView } from './components/HomeView.jsx'
+import { CaptureView } from './components/CaptureView.jsx'
+import { LoadingView } from './components/LoadingView.jsx'
+import { VerifyView } from './components/VerifyView.jsx'
+import { ResultsView } from './components/ResultsView.jsx'
+import { AuthView } from './components/AuthView.jsx'
+import { FamilyView } from './components/FamilyView.jsx'
+import { analyzeLabel, extractLabel, personalizeLabel } from './lib/api.js'
+import { revokePhoto } from './lib/imageUtils.js'
+import { supabase } from './lib/supabase.js'
 
 function App() {
-  const [attempt, setAttempt] = useState(0)
-  const [status, setStatus] = useState('checking')
-  const checking = status === 'checking'
-  const connected = status === 'connected'
-  const Icon = checking ? LoaderCircle : connected ? CircleCheck : CircleAlert
+  const [view, setView] = useState('home') // home | capture | loading | analyzing | verify | results | family | auth
+  const [returnView, setReturnView] = useState('home')
+  const [photos, setPhotos] = useState({ front: null, back: null, side: null })
+  const [originalExtraction, setOriginalExtraction] = useState(null)
+  const [confirmedLabel, setConfirmedLabel] = useState(null)
+  const [analysisResult, setAnalysisResult] = useState(null)
+  const [requestError, setRequestError] = useState(null)
+
+  const [user, setUser] = useState(null)
+  const [familyProfiles, setFamilyProfiles] = useState([])
+  const [familyLoading, setFamilyLoading] = useState(false)
+  const [guestProfile, setGuestProfile] = useState(null)
+  const [personalization, setPersonalization] = useState(null)
+  const [personalLoading, setPersonalLoading] = useState(false)
+  const [personalError, setPersonalError] = useState(null)
+
+  const abortRef = useRef(null)
+  const personalAbortRef = useRef(null)
 
   useEffect(() => {
+    if (!supabase) return
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null)
+    })
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+    })
+    return () => sub.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!supabase || !user) {
+      setFamilyProfiles([])
+      return
+    }
+    let active = true
+    setFamilyLoading(true)
+    supabase
+      .from('family_members')
+      .select('*')
+      .order('created_at', { ascending: true })
+      .then(({ data }) => {
+        if (active) setFamilyProfiles(data || [])
+      })
+      .finally(() => {
+        if (active) setFamilyLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [user])
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+      personalAbortRef.current?.abort()
+      revokePhoto(photos.front)
+      revokePhoto(photos.back)
+      revokePhoto(photos.side)
+    }
+  }, [])
+
+  function handleSetPhoto(key, nextPhoto) {
+    setPhotos(prev => {
+      revokePhoto(prev[key])
+      return { ...prev, [key]: nextPhoto }
+    })
+  }
+
+  function resetScan() {
+    abortRef.current?.abort()
+    personalAbortRef.current?.abort()
+    setPhotos(prev => {
+      revokePhoto(prev.front)
+      revokePhoto(prev.back)
+      revokePhoto(prev.side)
+      return { front: null, back: null, side: null }
+    })
+    setOriginalExtraction(null)
+    setConfirmedLabel(null)
+    setAnalysisResult(null)
+    setPersonalization(null)
+    setPersonalError(null)
+    setRequestError(null)
+  }
+
+  async function runPersonalization(confirmed, analysis, profiles) {
+    if (!profiles?.length) return
+    personalAbortRef.current?.abort()
     const controller = new AbortController()
-    async function check() {
-      try {
-        const url = new URL('/api/health', base)
-        const response = await fetch(url, {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-        })
-        if (!response.ok || (await response.json()).status !== 'ok') throw new Error()
-        setStatus('connected')
-      } catch {
-        if (!controller.signal.aborted) setStatus('failed')
+    personalAbortRef.current = controller
+    setPersonalLoading(true)
+    setPersonalError(null)
+    try {
+      const res = await personalizeLabel(confirmed, analysis, profiles, controller.signal)
+      if (!controller.signal.aborted) {
+        setPersonalization(res.personalization)
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setPersonalError(err)
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setPersonalLoading(false)
       }
     }
-    check()
-    return () => controller.abort()
-  }, [attempt])
+  }
+
+  async function runExtraction() {
+    if (!photos.front || !photos.back) return
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setRequestError(null)
+    setView('loading')
+
+    try {
+      const res = await extractLabel(photos, controller.signal)
+      if (controller.signal.aborted) return
+      setOriginalExtraction(res.extraction)
+      setConfirmedLabel(null)
+      setAnalysisResult(null)
+      setPersonalization(null)
+      setView('verify')
+    } catch (err) {
+      if (controller.signal.aborted) return
+      setRequestError(err)
+    }
+  }
+
+  async function runAnalysis(confirmed) {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setConfirmedLabel(confirmed)
+    setRequestError(null)
+    setPersonalization(null)
+    setPersonalError(null)
+    setView('analyzing')
+
+    try {
+      const res = await analyzeLabel(confirmed, controller.signal)
+      if (controller.signal.aborted) return
+      setAnalysisResult(res.analysis)
+      setView('results')
+      if (user && familyProfiles.length > 0) {
+        runPersonalization(confirmed, res.analysis, familyProfiles)
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return
+      setRequestError(err)
+    }
+  }
+
+  function handleCancelRequest() {
+    abortRef.current?.abort()
+    setRequestError(null)
+    setView(view === 'analyzing' ? 'verify' : 'capture')
+  }
+
+  async function handleSignOut() {
+    if (supabase) await supabase.auth.signOut()
+    setUser(null)
+    setFamilyProfiles([])
+    setPersonalization(null)
+    setPersonalError(null)
+    if (view === 'family') setView('home')
+  }
+
+  async function createFamilyProfile(data) {
+    if (!supabase || !user) return
+    const { data: created, error } = await supabase
+      .from('family_members')
+      .insert({
+        user_id: user.id,
+        name: data.name,
+        age: data.age,
+        dietary_preference: data.dietaryPreference,
+        health_conditions: data.conditions,
+        allergies: data.allergies,
+        intolerances: data.intolerances,
+      })
+      .select()
+      .single()
+    if (!error && created) {
+      setFamilyProfiles(prev => [...prev, created])
+    }
+  }
+
+  async function updateFamilyProfile(id, data) {
+    if (!supabase || !user) return
+    const { data: updated, error } = await supabase
+      .from('family_members')
+      .update({
+        name: data.name,
+        age: data.age,
+        dietary_preference: data.dietaryPreference,
+        health_conditions: data.conditions,
+        allergies: data.allergies,
+        intolerances: data.intolerances,
+      })
+      .eq('id', id)
+      .select()
+      .single()
+    if (!error && updated) {
+      setFamilyProfiles(prev => prev.map(p => (p.id === id ? updated : p)))
+    }
+  }
+
+  async function deleteFamilyProfile(id) {
+    if (!supabase || !user) return
+    const { error } = await supabase.from('family_members').delete().eq('id', id)
+    if (!error) {
+      setFamilyProfiles(prev => prev.filter(p => p.id !== id))
+    }
+  }
+
+  const titles = {
+    capture: 'Scan product',
+    loading: 'Extracting label',
+    analyzing: 'Analyzing ingredients',
+    verify: 'Verify label',
+    results: 'Analysis results',
+    family: 'Family members',
+    auth: 'Account',
+  }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-page px-4 py-8 text-ink sm:px-6 lg:px-8">
-      <section className="w-full max-w-sm text-center">
-        <h1 className="flex items-center justify-center gap-2 text-3xl font-bold text-primary lg:text-4xl">
-          <Leaf aria-hidden="true" size={32} />Ingredia
-        </h1>
-        <div className="mt-8 rounded-card border border-border p-4 sm:p-6">
-          <p role="status" className="flex items-center justify-center gap-2 font-medium">
-            <Icon aria-hidden="true" size={20} className={checking ? 'motion-safe:animate-spin' : connected ? 'text-primary' : 'text-concern'} />
-            {checking ? 'Checking API…' : connected ? 'API connected' : base ? 'API unreachable' : 'API URL missing'}
-          </p>
-          <button disabled={checking} onClick={() => {
-            setStatus('checking')
-            setAttempt(value => value + 1)
-          }} className="mt-5 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-control bg-primary font-semibold text-white hover:bg-green-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-60">
-            <RefreshCw aria-hidden="true" size={18} />Check again
-          </button>
-        </div>
-      </section>
-    </main>
+    <div className="min-h-dvh bg-page text-ink">
+      <Header
+        title={titles[view]}
+        user={user}
+        onBack={view !== 'home' && view !== 'loading' && view !== 'analyzing' ? () => setView(view === 'results' ? 'verify' : 'home') : null}
+        onHome={() => setView('home')}
+        onAccount={() => {
+          setReturnView(view)
+          setView('auth')
+        }}
+        onSignOut={handleSignOut}
+      />
+      <main>
+        {view === 'home' ? (
+          <HomeView
+            onScan={() => setView('capture')}
+            onFamily={() => setView('family')}
+          />
+        ) : null}
+
+        {view === 'capture' ? (
+          <CaptureView
+            photos={photos}
+            onSetPhoto={handleSetPhoto}
+            onBackHome={() => setView('home')}
+            onExtract={runExtraction}
+          />
+        ) : null}
+
+        {view === 'loading' ? (
+          <LoadingView
+            status={requestError ? 'error' : 'loading'}
+            error={requestError}
+            onCancel={handleCancelRequest}
+            onRetry={runExtraction}
+            onBack={() => {
+              setRequestError(null)
+              setView('capture')
+            }}
+          />
+        ) : null}
+
+        {view === 'analyzing' ? (
+          <LoadingView
+            status={requestError ? 'error' : 'loading'}
+            error={requestError}
+            onCancel={handleCancelRequest}
+            onRetry={() => confirmedLabel && runAnalysis(confirmedLabel)}
+            onBack={() => {
+              setRequestError(null)
+              setView('verify')
+            }}
+          />
+        ) : null}
+
+        {view === 'verify' && originalExtraction ? (
+          <VerifyView
+            photos={photos}
+            original={originalExtraction}
+            onReplacePhotos={() => setView('capture')}
+            onConfirm={runAnalysis}
+          />
+        ) : null}
+
+        {view === 'results' && analysisResult ? (
+          <ResultsView
+            photos={photos}
+            confirmedLabel={confirmedLabel}
+            analysis={analysisResult}
+            user={user}
+            familyProfiles={familyProfiles}
+            guestProfile={guestProfile}
+            personalization={personalization}
+            personalLoading={personalLoading}
+            personalError={personalError}
+            onRunGuestPersonalization={profile => {
+              setGuestProfile(profile)
+              runPersonalization(confirmedLabel, analysisResult, [profile])
+            }}
+            onRerunFamilyPersonalization={() => runPersonalization(confirmedLabel, analysisResult, familyProfiles)}
+            onManageFamily={() => setView('family')}
+            onScanAgain={() => {
+              resetScan()
+              setView('capture')
+            }}
+          />
+        ) : null}
+
+        {view === 'family' ? (
+          <FamilyView
+            user={user}
+            profiles={familyProfiles}
+            loading={familyLoading}
+            onSignIn={() => {
+              setReturnView('family')
+              setView('auth')
+            }}
+            onCreate={createFamilyProfile}
+            onUpdate={updateFamilyProfile}
+            onDelete={deleteFamilyProfile}
+          />
+        ) : null}
+
+        {view === 'auth' ? (
+          <AuthView
+            onSuccess={() => setView(returnView === 'auth' ? 'home' : returnView)}
+            onGuest={() => setView(returnView === 'auth' ? 'home' : returnView)}
+          />
+        ) : null}
+      </main>
+    </div>
   )
 }
 

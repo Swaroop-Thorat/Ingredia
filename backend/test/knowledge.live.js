@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { unstable_dev } from 'wrangler'
 import { createApp } from '../src/app.js'
 import { createServerClient } from '../src/supabase.js'
+import { compactEvidence } from '../src/gemma/evidence.js'
 
 const env = process.env
 const rpc = 'retrieve_ingredient_knowledge'
@@ -31,6 +32,11 @@ test('Express internal service, 20 ordered occurrences in one request', async t 
   const data = await app.locals.retrieveKnowledge(batch)
   assert.equal(requests, 1)
   assert.equal(data.status, 'available')
+  const compact = compactEvidence(data)
+  const size = Buffer.byteLength(JSON.stringify(compact))
+  assert.ok(size <= 16000)
+  assert.equal(compact.matches.length, batch.length)
+  console.log('Compact evidence bytes', size, 'omitted links', compact.omitted)
   assert.deepEqual(data.results.map(row => row.id), batch.map(item => item.id))
   const rows = data.results.slice(0, 9)
   for (const row of rows) console.log(row.id, row.status, row.candidates.map(c =>

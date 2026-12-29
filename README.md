@@ -25,3 +25,15 @@ The internal Express service `app.locals.retrieveKnowledge(items)` accepts 1–1
 The RPC in `supabase/migrations/` selects up to three scientific records and three regulations per candidate. These are samples. Check dates, jurisdiction, category, limitations and truncation before interpreting them. Truncated excerpts cannot establish conclusions.
 
 `npm run verify:knowledge` runs live read-only checks using `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the backend and `VITE_SUPABASE_PUBLISHABLE_KEY` from the frontend. Use keys from the same project. The local Worker test receives only the two Supabase backend settings. No retrieval route is registered.
+
+## Phase 3 Gemma integration
+
+Set backend-only `GEMMA_API_KEY` and `GEMMA_MODEL` in the ignored Node environment or Worker bindings. The verified model ID is `gemma-4-26b-a4b-it`. Keep the demo restricted to adults and synthetic, non-sensitive data. Never submit real health data, account information or identifiable photos. The fictional flag is a caller assertion and cannot detect personal information in free text.
+
+The internal `app.locals.gemma` methods return validated `data`, request `latencyMs` and token usage per attempt.
+
+- `extract({ front, back, side? }, signal)` accepts base64 JPEG, PNG or WebP objects with `mimeType` and `data`. Strip metadata and validate uploads before use.
+- `analyze(confirmed, retrieval, { budget, signal })` accepts confirmed ingredients with unique occurrence IDs and text, plus observations with IDs, field names and text. Use opaque IDs and the same order as retrieval. The default 16,000-byte evidence budget excludes prompt, label and schema. Increase it if identities alone exceed the budget.
+- `personalize(confirmed, analysis.data, profiles, signal)` accepts fictional demo profiles marked `fictional: true`. Missing profiles skip generation. Never include real names or identifiers in confirmed text, profile terms or photos.
+
+`npm run verify` uses simulated AI responses. `npm run verify:gemma -- metadata` checks model access. `npm run verify:gemma` uses live quota for a synthetic PNG probe in local workerd. Only invalid structured answers get one retry. Stop on quota errors and respect any `retryAfterMs` delay.
