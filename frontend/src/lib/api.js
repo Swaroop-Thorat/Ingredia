@@ -21,6 +21,21 @@ export async function fetchInsights(payload, signal) {
   return (await response.json()).insights
 }
 
+// The server shares 120s across Ollama attempts. Allow another 8s for
+// retrieval plus transport and upload overhead without losing user cancellation.
+async function requestInference(url, options) {
+  const deadline = AbortSignal.timeout(150_000)
+  const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
+  try {
+    return await fetch(url, { ...options, signal })
+  } catch (error) {
+    if (deadline.aborted && !options.signal?.aborted) {
+      throw new ApiError('The AI request timed out. Please retry.', { status: 504, code: 'timeout' })
+    }
+    throw error
+  }
+}
+
 export async function extractLabel({ front, back, side }, signal) {
   if (!API_BASE) {
     throw new ApiError('API base URL is not configured.', { status: 500, code: 'config_error' })
@@ -32,7 +47,7 @@ export async function extractLabel({ front, back, side }, signal) {
     ...(side ? { side: { mimeType: side.mimeType, data: side.data } } : {}),
   }
 
-  const response = await fetch(new URL('/api/extract', API_BASE), {
+  const response = await requestInference(new URL('/api/extract', API_BASE), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -72,7 +87,7 @@ export async function analyzeLabel(confirmed, signal) {
   if (confirmed.dietarySymbols?.raw) observations.push({ id: 'obs-dietary', field: 'dietarySymbols', text: confirmed.dietarySymbols.raw })
   if (confirmed.warnings?.raw) observations.push({ id: 'obs-warnings', field: 'warnings', text: confirmed.warnings.raw })
 
-  const response = await fetch(new URL('/api/analyze', API_BASE), {
+  const response = await requestInference(new URL('/api/analyze', API_BASE), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ingredients, observations }),
@@ -112,7 +127,7 @@ export async function personalizeLabel(confirmed, analysis, profiles, signal) {
   if (confirmed.dietarySymbols?.raw) observations.push({ id: 'obs-dietary', field: 'dietarySymbols', text: confirmed.dietarySymbols.raw })
   if (confirmed.warnings?.raw) observations.push({ id: 'obs-warnings', field: 'warnings', text: confirmed.warnings.raw })
 
-  const response = await fetch(new URL('/api/personalize', API_BASE), {
+  const response = await requestInference(new URL('/api/personalize', API_BASE), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

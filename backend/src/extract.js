@@ -46,15 +46,16 @@ function validatePhoto(photo, label, required) {
   return null
 }
 
-export function mapGemmaError(error) {
+export function mapGemmaError(error, stage = 'extraction') {
+  const title = stage === 'analysis' ? 'Ingredient analysis' : stage === 'personalization' ? 'Personalization' : 'Label extraction'
   if (!(error instanceof GemmaError)) {
-    return { status: 500, code: 'internal_error', message: 'Unexpected extraction error.' }
+    return { status: 500, code: 'internal_error', message: 'Unexpected ' + stage + ' error.' }
   }
   switch (error.code) {
     case 'invalid_image':
       return { status: 400, code: 'invalid_image', message: 'One or more images are invalid or corrupted.' }
     case 'invalid_request':
-      return { status: 400, code: 'invalid_request', message: 'Invalid extraction request.' }
+      return { status: 400, code: 'invalid_request', message: 'Invalid ' + stage + ' request.' }
     case 'quota':
       return {
         status: 429,
@@ -63,7 +64,7 @@ export function mapGemmaError(error) {
         retryAfterMs: error.retryAfterMs ?? 15000,
       }
     case 'timeout':
-      return { status: 504, code: 'timeout', message: 'Label extraction timed out. Please try again.' }
+      return { status: 504, code: 'timeout', message: title + ' timed out. Please try again.' }
     case 'unavailable':
     case 'model_unavailable':
       return {
@@ -75,17 +76,19 @@ export function mapGemmaError(error) {
         retryAfterMs: error.retryAfterMs ?? null,
       }
     case 'malformed_response':
+      if (stage !== 'extraction') return { status: 502, code: error.code, message: title + ' returned an invalid result. Please retry.' }
       return { status: 502, code: 'malformed_response', message: 'Could not read structured label data. Please retry or use clearer photos.' }
     case 'blocked':
+      if (stage !== 'extraction') return { status: 422, code: error.code, message: title + ' could not be completed.' }
       return { status: 422, code: 'blocked', message: 'The image could not be processed. Please try a clearer packaging photo.' }
     case 'output_limit':
-      return { status: 422, code: 'output_limit', message: 'Label content was too dense to extract completely.' }
+      return { status: 422, code: 'output_limit', message: title + ' exceeded the model output limit.' }
     case 'authentication':
       return { status: 502, code: 'provider_auth_error', message: 'AI service configuration error.' }
     case 'cancelled':
-      return { status: 499, code: 'cancelled', message: 'Extraction was cancelled.' }
+      return { status: 499, code: 'cancelled', message: title + ' was cancelled.' }
     default:
-      return { status: 500, code: 'internal_error', message: 'Unexpected extraction error.' }
+      return { status: 500, code: 'internal_error', message: 'Unexpected ' + stage + ' error.' }
   }
 }
 

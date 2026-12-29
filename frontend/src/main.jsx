@@ -289,6 +289,7 @@ function App() {
 
         {view === 'analyzing' ? (
           <LoadingView
+            analyzing
             status={requestError ? 'error' : 'loading'}
             error={requestError}
             onCancel={handleCancelRequest}

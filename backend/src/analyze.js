@@ -65,7 +65,7 @@ export function createAnalyzeRouter() {
         },
       })
     } catch (error) {
-      const mapped = mapGemmaError(error)
+      const mapped = mapGemmaError(error, 'analysis')
       if (mapped.retryAfterMs) {
         res.set('Retry-After', String(Math.ceil(mapped.retryAfterMs / 1000)))
       }

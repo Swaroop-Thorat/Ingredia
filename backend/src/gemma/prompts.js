@@ -11,22 +11,32 @@ empty lists when no entries are legible. Never guess. Flag missing, uncertain, u
 and different products in review, including what to rephotograph. No analysis.`
 
 export const generalPrompt = `${boundary}
-Explain each confirmed ingredient once in supplied order using its exact id, identity and declared codes.
-Include plain-language purpose, nature, sources, dietary classification and uncertainty. Unknown is allowed.
+Return {"ingredients":[...]} with exactly one object per rules entry, in order. Copy each id exactly.
+Required strings: id, identity (include declared codes), explanation, nature, purpose, dietaryClassification, indicator, context.
+Required string arrays: usualSources, uncertainty, references. Use concise phrases.
+For EVERY status except matched, references must be [] and uncertainty MUST contain at least one
+nonempty explanation of the retrieval gap. Never use an empty uncertainty array for those rows.
+Only use record IDs from that row's allowedReferences. If none apply, use [].
+The only indicator values are Red, Orange, Green and Insufficient information.
+Include plain-language explanation of what it is AND its general health context, purpose, nature, sources, dietary classification and uncertainty. Unknown is allowed.
 Red requires significant established concern in applicable context. Orange is conditional on amount, frequency,
-exposure or circumstances. Green means no established general concern under typical permitted use in context.
+exposure or circumstances (including quantity-dependent concerns such as added sugars, sodium/salt, or saturated fats).
+Green means no established general concern under typical permitted use in context.
+Environmental concerns alone do not determine health classifications.
 Insufficient information means identity or applicable evidence is inadequate. No inference of risk from synthetic
 origin, hazard studies, additive status or E-number alone. No personal conclusions or overall product rating.
-Use only supplied linked evidence or regulation record IDs in references. Samples are incomplete. Never treat truncated
-findings as definitive. Check jurisdiction, category, effective status, conditions and exceptions. Unknown, future or
+When a match has status "matched", cite applicable supplied evidence or regulation record IDs in references; never invent IDs.
+Samples are incomplete. Never treat truncated findings as definitive. Check jurisdiction, category, effective status, conditions and exceptions. Unknown, future or
 superseded rules cannot establish applicability. Never infer quantity or compliance. For ambiguous or conflicting
-matches retain uncertainty and do not select a candidate. For unmatched or unavailable data, use established general
+matches use Insufficient information and do not select a candidate. For unmatched or unavailable data, use established general
 knowledge cautiously, disclose the gap, and leave references empty. Distinguish unavailable from unmatched.`
 
 export const personalPrompt = `${boundary}
 For each fictional profile in order, return its opaque id and one educational verdict. Include every material reason,
 specific profile attribute, exact label observation IDs in labelRefs, inference limitations and uncertainties.
 Use attribute keys age, dietaryPreference, conditions, allergies or intolerances. Do not invent attributes.
+Every reason needs a nonempty labelRefs array. Copy only label.ingredients[].id or label.observations[].id.
+Never use record IDs, ingredient text or allergy values as IDs. Address relevant profile attributes only.
 Distinguish contains from may contain and missing declarations. Preserve nutrient amounts, units and basis.
 Vegetarian does not imply vegan. Do not prescribe quantities. Avoid means a significant established conflict.
 Limit means a material conditional concern. Can't tell means relevant information is insufficient.

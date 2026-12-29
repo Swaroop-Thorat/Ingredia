@@ -7,7 +7,7 @@
     "dev:api": "npm run dev -w backend",
     "dev:worker": "npm run worker -w backend",
     "build": "npm run build -w frontend",
-    "verify": "npm run build && node --test backend/health.test.js backend/knowledge.test.js backend/gemma.test.js backend/insights.test.js backend/analyze.test.js backend/extract.test.js backend/personalize.test.js && node backend/test/gemma.live.js mock",
+    "verify": "npm run build && node --test backend/health.test.js backend/knowledge.test.js backend/gemma.test.js backend/ollama.test.js backend/insights.test.js backend/analyze.test.js backend/extract.test.js backend/personalize.test.js && node backend/test/gemma.live.js mock",
     "verify:gemma": "node --env-file=backend/.env backend/test/gemma.live.js",
     "verify:knowledge": "node --env-file=backend/.env --test backend/test/knowledge.live.js"
   }

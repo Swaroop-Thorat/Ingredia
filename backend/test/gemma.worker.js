@@ -20,7 +20,9 @@ export default {
           parts: [{ text: '{"left":"red","right":"blue","sum":17}' }],
         } }] })
       } : fetch
-      const { data, latencyMs, attempts } = await createGemmaClient(env, send)({
+      // This is the Google probe even when Wrangler loads a local Ollama .env.
+      const google = { AI_PROVIDER: 'google', GEMMA_API_KEY: env.GEMMA_API_KEY, GEMMA_MODEL: env.GEMMA_MODEL }
+      const { data, latencyMs, attempts } = await createGemmaClient(google, send)({
         prompt: 'Report left and right colors in lowercase English and the sum of 11 and 6.',
         images: [{ side: 'front', mimeType: 'image/png', data: env.TEST_IMAGE }],
         schema: z.strictObject({ left: z.string(), right: z.string(), sum: z.number() }), maxOutputTokens: 512,

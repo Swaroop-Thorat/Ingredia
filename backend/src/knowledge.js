@@ -37,6 +37,11 @@ export function normalizeBatch(items) {
     const name = item.name === undefined ? undefined : normalize(item.name)
     if (item.identifier === undefined) {
       if (!name) throw new TypeError('Missing ingredient')
+      // Split only an explicit trailing identifier, retaining compound names
+      // and the original confirmed text outside the retrieval request.
+      const suffix = /^(.+?)\s*\(((?:ins|e|cas)\s*\d[^()]*(?:\([ivx]+\))?)\)$/.exec(name)
+      const code = suffix && parseCode(suffix[2])
+      if (code) return { id: item.id, name: suffix[1].trim(), ...code }
       return { id: item.id, ...(parseCode(name) ?? { name }) }
     }
     const code = parseCode(normalize(item.identifier))

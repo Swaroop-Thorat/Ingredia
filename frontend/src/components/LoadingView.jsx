@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, LoaderCircle, RefreshCw } from 'lucide-react'
 
-export function LoadingView({ status, error, onCancel, onRetry, onBack }) {
+export function LoadingView({ status, error, onCancel, onRetry, onBack, analyzing = false }) {
   const [countdown, setCountdown] = useState(0)
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export function LoadingView({ status, error, onCancel, onRetry, onBack }) {
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-concern">
           <AlertCircle size={24} aria-hidden="true" />
         </div>
-        <h1 className="text-xl font-semibold text-ink">Could not extract label</h1>
+        <h1 className="text-xl font-semibold text-ink">{analyzing ? 'Could not analyze ingredients' : 'Could not extract label'}</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">{error.message}</p>
 
         {countdown > 0 ? (
@@ -47,7 +47,7 @@ export function LoadingView({ status, error, onCancel, onRetry, onBack }) {
             onClick={onBack}
             className="flex min-h-11 w-full cursor-pointer items-center justify-center rounded-control border border-border bg-page px-5 py-2.5 text-sm font-medium text-ink hover:bg-surface"
           >
-            Back to photos
+            {analyzing ? 'Back to verified label' : 'Back to photos'}
           </button>
         </div>
       </section>
@@ -64,9 +64,9 @@ export function LoadingView({ status, error, onCancel, onRetry, onBack }) {
         className="text-primary motion-safe:animate-spin"
         aria-hidden="true"
       />
-      <h1 className="mt-5 text-xl font-semibold text-ink">Reading your label</h1>
+      <h1 className="mt-5 text-xl font-semibold text-ink">{analyzing ? 'Analyzing ingredients' : 'Reading your label'}</h1>
       <p className="mt-2 text-sm text-muted">
-        Extracting information from your photos.
+        {analyzing ? 'Reviewing your confirmed ingredient list.' : 'Extracting information from your photos.'}
       </p>
       <p className="mt-4 text-xs text-muted">Powered by Gemma 4</p>
       <button

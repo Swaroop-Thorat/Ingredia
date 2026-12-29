@@ -26,7 +26,22 @@ The RPC in `supabase/migrations/` selects up to three scientific records and thr
 
 `npm run verify:knowledge` runs live read-only checks using `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the backend and `VITE_SUPABASE_PUBLISHABLE_KEY` from the frontend. Use keys from the same project. The local Worker test receives only the two Supabase backend settings. No retrieval route is registered.
 
-## Phase 3 Gemma integration
+## Local Ollama and Google AI
+
+For local Express, install Ollama with vision-capable Gemma 4, start the service, and run `ollama pull gemma4:e2b` if needed. Put these settings in the ignored `backend/.env` and restart `npm run dev:api`.
+
+```dotenv
+AI_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=gemma4:e2b
+OLLAMA_NUM_CTX=8192
+```
+
+Ollama 0.40.26 was verified locally at 8192 tokens on an RTX 2050. Values outside 4096–16384 or invalid settings fall back to 8192. Check `ollama ps` and the sanitized `[ai:usage]` counters before increasing the context. Larger windows require more memory. The context includes both input and output. Long labels may still exceed it. Temperature is zero and thinking is disabled for structured generation.
+
+Each Ollama stage shares a 120-second deadline across at most two attempts. The frontend allows 150 seconds including retrieval and transfer. Cancel aborts the active request. Schema and semantic failures report field paths and codes, with one targeted correction attempt. Paths use zero-based indices. An unmatched ingredient requires explicit uncertainty and empty references.
+
+For Google, set `AI_PROVIDER=google` or omit it. A deployed Worker cannot reach Ollama on your computer via loopback. Use the Google configuration for that runtime.
 
 Set backend-only `GEMMA_API_KEY` and `GEMMA_MODEL` in the ignored Node environment or Worker bindings. The verified model ID is `gemma-4-26b-a4b-it`. Keep the demo restricted to adults and synthetic, non-sensitive data. Never submit real health data, account information or identifiable photos. The fictional flag is a caller assertion and cannot detect personal information in free text.
 

@@ -6,6 +6,12 @@ import { demoProfile, intelligenceSchema } from './gemma/schemas.js'
 const MAX_CONCURRENT = 3
 let activePersonalizations = 0
 
+const inputErrors = new Map([
+  ['Duplicate observation ID', ['duplicate_id', 'Label IDs must be unique. Please analyze the confirmed label again.']],
+  ['Stale ingredient analysis', ['stale_analysis', 'The analysis no longer matches the confirmed label. Please analyze it again.']],
+  ['Remove contact information', ['contact_information', 'Remove contact information from the label and retry.']],
+])
+
 const personalizeRequestSchema = z.strictObject({
   confirmed: z.strictObject({
     ingredients: z.array(z.strictObject({
@@ -63,7 +69,21 @@ export function createPersonalizeRouter() {
         meta: { latencyMs: result.latencyMs },
       })
     } catch (error) {
-      const mapped = mapGemmaError(error)
+      const invalid = error instanceof TypeError && inputErrors.get(error.message)
+      if (invalid) {
+        const [code, message] = invalid
+        console.warn('[personalize:input]', { code })
+        return res.status(400).json({ error: { code, message } })
+      }
+      const mapped = mapGemmaError(error, 'personalization')
+      if (mapped.status === 500) {
+        console.warn('[personalize:unexpected]', {
+          type: error instanceof z.ZodError ? 'schema' : error instanceof TypeError ? 'type' : 'internal',
+          ingredients: parsed.data.confirmed.ingredients.length,
+          observations: parsed.data.confirmed.observations.length,
+          profiles: parsed.data.profiles.length,
+        })
+      }
       if (mapped.retryAfterMs) {
         res.set('Retry-After', String(Math.ceil(mapped.retryAfterMs / 1000)))
       }

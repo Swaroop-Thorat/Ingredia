@@ -1,38 +1,33 @@
 # Ingredia — Implementation Status
 
-## Completed Features (Batches 5–6)
-- **Insights (UI-09)** loads on first tab open. Confirmed packaging stays separate from Open Food Facts. Wikipedia company matches and two bounded GNews searches have independent states and targeted retry.
-- Scan results stay in memory. Provider requests use fixed hosts, timeouts and size limits. GNews uses a backend-only key, short-lived result cache and per-isolate budget.
-- **Personalization (`POST /api/personalize`):** Evaluates confirmed label + ingredient intelligence against fictional demo profiles (`Avoid`, `Limit`, `Can't tell`, `No concern found`) with strict label-evidence grounding.
-- **Personalization UI (UI-07, UI-08):** `ProfileForm.jsx` (guest single-page fictional form with searchable multi-select chips & custom entries) and `PersonalizationTab.jsx` (auto-evaluates saved family profiles, expanded verdict cards, expandable label evidence).
-- **Auth & Family Management (UI-10, UI-11):** `AuthView.jsx` (Supabase email/password Sign in / Register, guest access preserved), `FamilyView.jsx` (compact directory, add/edit/delete with confirmation), and `supabase/migrations/20261229_family_members.sql` (RLS-enforced).
+## Completed Features (Batch 7B)
+- Personalization hotfix: reproduced HTTP 500 when packaging email text reached the prompt privacy guard. Redact emails from the model-bound copy only. Remaining contact markers, duplicate IDs and stale analysis fail closed with distinct 400 codes. Original browser payload unavailable for attribution.
+- Chrome with representative 10-ingredient label, six observations and two fictional saved-profile fixtures, live Supabase retrieval and Ollama gemma4:e2b: analysis 200 (58.4s), personalization 200 (19.0s), both cards rendered. Ingredients remained available. Production build, 35 tests and mocked Google Worker probe passed.
+- Ollama 0.40.26 / gemma4:e2b verified at 8192 context, temperature 0, thinking off. Set OLLAMA_NUM_CTX to 4096–16384. No model switch or database changes.
+- Reproduced analysis 502 from empty uncertainty arrays on unmatched ingredients. Ollama schemas now constrain ordered IDs, references, uncertainty and personalization evidence. Validation stays strict. Retry feedback uses safe paths and codes.
+- Explicit trailing codes such as Tartrazine (INS 102) are split only for retrieval. The original label stays intact.
+- Live local HTTP checks passed for synthetic two-image extraction, four-ingredient analysis with Supabase and fictional personalization. The frontend allows 150s for the 120s shared inference deadline plus retrieval and transport.
+- Insights (UI-09) is implemented with independent provider states and per-scan caching.
+- **Dual-Provider AI Client (`backend/src/gemma/client.js`):** Supports `AI_PROVIDER=google` (`@google/genai`, default `gemma-4-26b-a4b-it`) and `AI_PROVIDER=ollama` (local `http://127.0.0.1:11434/api/chat`, `gemma4:e2b`, no Google key required).
+- **Analysis Quality (`backend/src/gemma/prompts.js`):** Updated `generalPrompt` to require plain-language health context, classify quantity-dependent concerns (e.g. added sugars, sodium) as `Orange`, separate environmental concerns from health ratings, and cite matched `evidence`/`regulations` IDs.
+- **Core Workflow:** Home → Guided Capture (`getUserMedia` + gallery) → `POST /api/extract` → Verification → `POST /api/analyze` (UI-06) → `POST /api/personalize` (UI-07/UI-08) → Supabase Auth & Family CRUD (UI-10/UI-11).
 
 ## Current API Contracts
 - `GET /api/health` -> `200 { status: "ok" }`
 - `POST /api/extract` -> `200 { extraction, meta: { latencyMs } }`
 - `POST /api/analyze` -> `200 { analysis: { ingredients }, meta: { latencyMs, retrievalStatus } }`
 - `POST /api/personalize` -> `200 { personalization: { profiles }, meta: { latencyMs } }`
-- `POST /api/insights` accepts optional product, brand, manufacturer, barcode, category, quantity, optional sections and required ingredients [{name, indicator}]. Returns {insights: {product, company, productNews, ingredientNews}} with status and optional data per requested section.
-
-## Important Files & Signatures
-- `backend/src/gemma/client.js`: `@google/genai` SDK client (temp dev: `gemini-3.1-flash-lite`; final target: `gemma-4-26b-a4b-it`)
-- `backend/src/analyze.js`: `createAnalyzeRouter()` (passes `{ id, name }` to `retrieveKnowledge`)
-- `backend/src/personalize.js`: `createPersonalizeRouter()`
-- `backend/src/insights/{router,providers}.js`, `frontend/src/lib/useInsights.js`, `frontend/src/components/InsightsTab.jsx`
-- `frontend/src/lib/supabase.js`: Supabase Auth & `family_members` client
-- `supabase/migrations/20261229_family_members.sql`: `public.family_members` schema + RLS
+- `POST /api/insights` -> `200 { insights: { product, company, productNews, ingredientNews } }`
 
 ## Pending Features
-- Resolve intermittent Google AI extraction timeouts. Final Gemma 4 live verification and Ollama integration remain pending.
 - Cross-account RLS verification and production deployment.
 - Server-side account deletion endpoint.
 
 ## Known Limitations
-- Authentication and family CRUD passed owner manual tests. Cross-account isolation remains unverified.
-- Live OFF barcode and Wikipedia company lookups succeeded. OFF name lookup returned ambiguous candidates. GNews product search succeeded, ingredient search returned 429. Ingredient results verified with fixtures only.
-- GNews free plan is noncommercial, delayed 12 hours, 100 requests/day. No shared cross-isolate quota enforcement.
-- In-memory concurrency/rate-limit controls are per-isolate in Cloudflare Workers.
+- Local Ollama does not provide hosted Worker inference. Longer scans may exceed the context or timeout. Model classifications can vary between runs.
+- Google extraction timeouts and final hosted Gemma 4 live verification remain outstanding. GNews ingredient search previously returned HTTP 429.
+- Google Gemma 4 (`gemma-4-26b-a4b-it`) intermittently returns HTTP 503 under high demand.
 
 ## Verification Commands
-- `npm run verify` builds the frontend and runs backend tests including local Worker checks.
-- `node --test backend/gemma.test.js backend/extract.test.js backend/analyze.test.js backend/personalize.test.js`
+- `npm run verify` builds the frontend, runs the full backend regression suite and checks the local Worker with mocked Google generation.
+- `node --test backend/gemma.test.js backend/ollama.test.js backend/extract.test.js backend/analyze.test.js backend/personalize.test.js`
